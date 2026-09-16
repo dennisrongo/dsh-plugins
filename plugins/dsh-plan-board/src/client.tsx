@@ -238,6 +238,9 @@ function when(at: number): string {
  * @param props.onClose - dismiss handler.
  * @returns the overlay panel.
  */
+/** Column slot names to try, newest first. See {@link conversationColumn}. */
+const COLUMN_SLOTS = ['main.conversation', 'conversation'] as const
+
 /**
  * The conversation column, addressed by the one hook the harness makes stable.
  *
@@ -246,10 +249,22 @@ function when(at: number): string {
  * CSS-module identifiers (`wSkVaW_composerStack`) that change on any harness
  * build. Anchoring to the attribute is the difference between a dock that
  * survives a dsh upgrade and one that silently detaches.
+ *
+ * The slot NAME is still a moving target, though: the column was `conversation`
+ * and became `main.conversation`, which detached this dock silently — the
+ * lookup returned null, `useDock` fell through to its no-column branch, and the
+ * panel pinned itself to the viewport edge underneath `dsh-mission-control`'s
+ * rail. So the candidates are tried in order, newest first, and the fallback
+ * branch now honours the frame reservation too, because the next rename will
+ * land the same way.
  * @returns the conversation column element, or null before the session mounts.
  */
 function conversationColumn(): HTMLElement | null {
-  const host = document.querySelector<HTMLElement>('[data-slot="conversation"]')
+  let host: HTMLElement | null = null
+  for (const slot of COLUMN_SLOTS) {
+    host = document.querySelector<HTMLElement>(`[data-slot="${slot}"]`)
+    if (host !== null) break
+  }
   if (host === null) return null
   // The slot host itself is `display: contents` — a zero-size wrapper that
   // cannot be measured or padded. The element that actually lays out is its
@@ -367,19 +382,28 @@ function useDock(open: boolean): { top: number; height: number; right: number; w
     }
 
     if (column === null) {
-      // No column to dock against — fall back to the viewport's right edge.
+      // No column to dock against — fall back to the shell's free right edge.
       // Still zoom-corrected: the panel renders inside the scaled subtree
       // whether or not there is a column to measure.
       const apply = () => {
         const frame = shellFrame()
         const zoom = frame === null ? 1 : zoomOf(frame)
+        // The reservation is honoured HERE too, not just on the measured path.
+        // Losing the column is exactly when another overlay's rail is most
+        // likely to be painted over: this branch used to pin `right: 0` to the
+        // viewport, which put the whole panel under `dsh-mission-control`'s
+        // 400px rail rather than beside it. The padding is already an AUTHOR px
+        // length, which is the space `right` and `width` are written in, so —
+        // unlike the measured path, which subtracts it from a viewport-px rect
+        // — it is used here unscaled.
+        const reserved =
+          frame === null ? 0 : parseFloat(getComputedStyle(frame).paddingRight) || 0
+        const free = Math.max(0, window.innerWidth / zoom - reserved)
         setBox({
           top: 0,
           height: Math.round(window.innerHeight / zoom),
-          right: 0,
-          width: Math.round(
-            Math.max(DOCK_MIN, Math.min(DOCK_MAX, (window.innerWidth / zoom) * 0.5)),
-          ),
+          right: Math.round(reserved),
+          width: Math.round(Math.max(DOCK_MIN, Math.min(DOCK_MAX, free * 0.5))),
         })
       }
       apply()

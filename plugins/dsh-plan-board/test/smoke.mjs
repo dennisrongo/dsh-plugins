@@ -439,7 +439,33 @@ test('the dock does not anchor to the scrolled conversation view', () => {
     !client.includes('conversation.view"]'),
     'the dock must not measure the conversation view: its child is the scrolled content root',
   )
-  assert.ok(client.includes('data-slot="conversation"'), 'the dock still measures the conversation column')
+  // The column slot was renamed `conversation` -> `main.conversation`, which
+  // detached the dock silently: the lookup missed, useDock took its no-column
+  // branch, and the panel pinned to the viewport edge under mission control's
+  // rail. The name is now a candidate list, so assert on the current one rather
+  // than on a single literal selector.
+  assert.ok(
+    client.includes('main.conversation'),
+    'the dock still measures the conversation column',
+  )
+  assert.ok(
+    /data-slot="\$\{[^}]+\}"/.test(client),
+    'the column slot must be looked up from the candidate list, not hardcoded',
+  )
+})
+
+test('the no-column fallback still respects another overlay reservation', () => {
+  // Losing the column is exactly when a docked rail is most likely to be
+  // painted over. The fallback used to pin `right: 0` to the viewport, which
+  // put the panel wholly underneath dsh-mission-control's 400px rail.
+  assert.ok(
+    !/right:\s*0,/.test(client),
+    'the fallback must not pin to the viewport edge; it has to honour frame padding',
+  )
+  assert.ok(
+    client.includes('paddingRight'),
+    'the fallback must read the frame reservation',
+  )
 })
 
 test('the dock clears the desktop drag strip and outranks the weather bar', () => {
