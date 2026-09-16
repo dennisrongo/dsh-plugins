@@ -1,6 +1,6 @@
 {
   "name": "@dennisrongo/dsh-skills",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Serves the @dennisrongo/skills library to dsh as a skill provider: the whole catalog installs and updates as one npm dependency",
   "type": "module",
   "license": "MIT",
@@ -24,8 +24,10 @@
     "directory": "plugins/dsh-skills"
   },
   "dependencies": {
-    "@dennisrongo/skills": "^0.16.1",
     "yaml": "^2.8.1"
+  },
+  "optionalDependencies": {
+    "@dennisrongo/skills": "^0.16.1"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.1",
