@@ -8,9 +8,96 @@ Everything here is built on the harness's public seams: cordis service keys, the
 
 The desktop keeps its own `DSH_HOME` (`%APPDATA%\dsh-desktop\harness` on Windows) with its own profiles, so you install a plugin once per profile on whichever surface you use. Nothing here is CLI-specific: the same package, the same `cordis.patch.yml` row, and the same `/api` endpoints serve both.
 
-> **Status:** developed against dsh `0.1.1-rc.2`. dsh is a fast-moving `0.1.x` dev preview that promises breaking changes — re-verify against your installed version.
+> **Status:** developed and verified against dsh `0.1.5-rc.2`, as bundled by **DSH Desktop `0.9.0`**. dsh is a fast-moving `0.1.x` dev preview that promises breaking changes — re-verify against your installed version, and read [Harness compatibility](#harness-compatibility) for what has broken so far and what is still open.
 >
 > **Platforms:** the plugins are plain Node and platform-agnostic, and DSH Desktop ships for Windows and macOS, so they should run on either. The tooling is portable — `verify.mjs`, `anchor.mjs`, `link-superpowers-skills.mjs` are plain Node, and profile live-linking has a script per platform (`dev-link.ps1` on Windows, `dev-link.sh` on macOS/Linux) behind one `dev-link.mjs` entry point. Everything here has been exercised on Windows against both the CLI and DSH Desktop; macOS and Linux are untested.
+
+## Harness compatibility
+
+| | Verified against |
+|---|---|
+| **DSH Desktop** | `0.9.0` |
+| **dsh (harness)** | `0.1.5-rc.2` — the copy DSH Desktop 0.9.0 bundles |
+| **dsh (CLI, global)** | `0.1.5-rc.1` — what `npm i -g @deepseek-ai/dsh` resolves to, and what `anchor.mjs` links against |
+
+Older harnesses are not pinned or tested. Because dsh is a `0.1.x` preview, a
+plugin here is expected to break on upgrade rather than warned about in advance;
+what follows is the running record, newest first.
+
+### What broke, and when
+
+**2026-09-16 — DSH Desktop 0.9.0 (dsh 0.1.5-rc.2).** Three separate breaks, two
+of them ours:
+
+1. **The harness would not boot at all.** Not a plugin in this repo: DSH
+   Desktop's own bundled `dshmarket` imports `installSettingsSection` and
+   `settingsNamespace` from `@deepseek-ai/dsh-settings`, and dsh deleted both
+   (`dshmarket`'s own source dates this to `0.1.2-alpha.1`). A missing ESM named
+   export is a SyntaxError at module evaluation, so the loader failed the entry
+   and the host exited 1:
+
+   ```
+   dsh: plugin tree failed to load: … The requested module
+   '@deepseek-ai/dsh-settings' does not provide an export named
+   'installSettingsSection'
+   ```
+
+   `dshmarket` 1.45.1 inlines the helper and fixes it. The catch is that the
+   profile only receives that version once plugin migration completes — and
+   migration was being aborted by the next two items, which left the profile
+   pinned to `dshmarket` 1.36.0. Anything that blocks migration therefore
+   presents as this crash, whatever the real cause. Read the
+   `migration failed, restoring the pre-upgrade profile: <reason>` line in
+   `%APPDATA%\dsh-desktop\logs\harness.log`; the reason is the actual bug.
+
+2. **`dsh-skills` aborted plugin migration.** 0.9.0 validates every generation's
+   required dependencies with a bare `require.resolve`. `@dennisrongo/skills` is
+   a bin-only CLI package — no `main`, no `exports`, no `index.js` — so it does
+   not resolve that way and migration failed closed:
+
+   ```
+   @dennisrongo/dsh-skills failed peer validation: @dennisrongo/skills does not
+   resolve from the generation or installation closure
+   ```
+
+   Fixed in **`dsh-skills` 0.1.1** by declaring the catalog an
+   `optionalDependency`, which matches how the plugin already treats it — it
+   resolves the manifest subpath and falls back to `skillsRoot`, then
+   `DSH_SKILLS_ROOT`, then a clone probe. pnpm still installs it, so the catalog
+   ships unchanged.
+
+3. **`dsh-plan-board`'s panel slid underneath `dsh-mission-control`'s rail.**
+   The shell slot for the conversation column was renamed `conversation` →
+   `main.conversation`. The lookup missed, `useDock` fell through to its
+   no-column branch, and that branch pinned `right: 0` to the viewport — putting
+   the whole panel under the 400px rail instead of beside it. Nothing logged;
+   it only showed up as clipped text. Fixed in **`dsh-plan-board` 0.3.1**: the
+   slot name is now a candidate list (newest first), and the fallback honours a
+   frame reservation too, so the next rename degrades to a slightly-wrong width
+   instead of a buried panel.
+
+**2026-09-04 — `@deepseek-ai/dsh-client-runtime` removed from the dsh install.**
+Seven plugins (`dsh-git`, `dsh-memory`, `dsh-mission-control`, `dsh-plan-board`,
+`dsh-theme`, `dsh-todo`, `dsh-weather`) import `ClientContext` from it as a
+**type-only** import. `anchor.mjs` now reports `MISS … is not in the dsh
+install` for each, and `tsc` fails with `TS2307`, plus `TS7006` fallout where
+parameters lose their inferred types. **CI has been red since this date** and
+the last green run was 2026-09-02.
+
+*Status: open, and deliberately so.* The import is types-only — it is erased at
+build time, every runtime suite passes, and all eleven packages build and ship
+correctly. Fixing it means either vendoring the type or dropping to `unknown`
+across seven plugins, which is worth doing deliberately rather than under a
+release. Two knock-on effects are worth knowing:
+
+- `pnpm run typecheck` fails locally for the same reason. Compare against a
+  stash before blaming your own change.
+- Anchor symlinks created while the package still existed were left **dangling**
+  in seven plugins' `node_modules/@deepseek-ai/`. On Windows that broke DSH
+  Desktop 0.9.0's migration preflight (`ENOENT … stat … dsh-client-runtime`),
+  which is how it contributed to the boot failure above. Delete them; the
+  current `anchor.mjs` skips a missing package rather than re-creating the link,
+  so they do not come back.
 
 ## Plugins
 
