@@ -8,7 +8,7 @@ Everything here is built on the harness's public seams: cordis service keys, the
 
 The desktop keeps its own `DSH_HOME` (`%APPDATA%\dsh-desktop\harness` on Windows) with its own profiles, so you install a plugin once per profile on whichever surface you use. Nothing here is CLI-specific: the same package, the same `cordis.patch.yml` row, and the same `/api` endpoints serve both.
 
-> **Status:** developed and verified against dsh `0.1.5-rc.2`, as bundled by **DSH Desktop `0.9.0`**. dsh is a fast-moving `0.1.x` dev preview that promises breaking changes — re-verify against your installed version, and read [Harness compatibility](#harness-compatibility) for what has broken so far and what is still open.
+> **Status:** works with **DSH Desktop `0.10.0`** (dsh `0.1.7-rc.2`) and the **`dsh` CLI at `0.1.5-rc.3`** — both surfaces verified live, all six host services answering. Desktop `0.10.0` needs the codec-fix releases of the host plugins (see the table below); older Desktop/CLI versions keep working, since the fix is backward-compatible. dsh is a fast-moving `0.1.x` dev preview that promises breaking changes — re-verify against your installed version, and read [Harness compatibility](#harness-compatibility) for what has broken so far and what is still open.
 >
 > **Platforms:** the plugins are plain Node and platform-agnostic, and DSH Desktop ships for Windows and macOS, so they should run on either. The tooling is portable — `verify.mjs`, `anchor.mjs`, `link-superpowers-skills.mjs` are plain Node, and profile live-linking has a script per platform (`dev-link.ps1` on Windows, `dev-link.sh` on macOS/Linux) behind one `dev-link.mjs` entry point. Everything here has been exercised on Windows against both the CLI and DSH Desktop; macOS and Linux are untested.
 
@@ -16,15 +16,111 @@ The desktop keeps its own `DSH_HOME` (`%APPDATA%\dsh-desktop\harness` on Windows
 
 | | Verified against |
 |---|---|
-| **DSH Desktop** | `0.9.0` |
-| **dsh (harness)** | `0.1.5-rc.2` — the copy DSH Desktop 0.9.0 bundles |
-| **dsh (CLI, global)** | `0.1.5-rc.1` — what `npm i -g @deepseek-ai/dsh` resolves to, and what `anchor.mjs` links against |
+| **DSH Desktop** | `0.10.0` |
+| **dsh (harness)** | `0.1.7-rc.2` — the copy DSH Desktop 0.10.0 bundles |
+| **dsh (CLI, global)** | `0.1.5-rc.3` — what `npm i -g @deepseek-ai/dsh` resolves to, and what `anchor.mjs` links against |
+
+**Desktop `0.10.0` requires the codec-fix releases of the six host plugins:**
+`@dennisrongo/dsh-git` ≥ 0.5.1, `dsh-hooks` ≥ 0.2.1, `dsh-memory` ≥ 0.1.3,
+`dsh-mission-control` ≥ 0.5.2, `dsh-plan-board` ≥ 0.3.2, `dsh-todo` ≥ 0.5.3.
+Older releases of those six fail to boot on Desktop 0.10.0 (see the
+2026-10-03 entry); older Desktop and CLI versions are unaffected either way,
+because the fixed codecs carry both era's members.
 
 Older harnesses are not pinned or tested. Because dsh is a `0.1.x` preview, a
 plugin here is expected to break on upgrade rather than warned about in advance;
 what follows is the running record, newest first.
 
 ### What broke, and when
+
+**2026-10-03 — DSH Desktop 0.10.0 (dsh 0.1.7-rc.2).** Two changes, one of them
+ours:
+
+1. **Every host service refused to register, and the harness refused to boot.**
+   `dsh-typert-loader` 0.1.7 changed the strict-codec contract: a codec is no
+   longer a `schema` (a zod v4 instance the loader validates and the gateway
+   parses through) but a **`create()` factory** returning the schema, which
+   `requireStrictCodec` demands as a function and the gateway calls as
+   `codec.create().parse(value)` (`dsh-api-gateway`, `decode()`). All six host
+   manifests here predate that, so `validateTypertManifest` threw for the first
+   invocation of each, `auditStartupEntries` failed the entry, and the host
+   exited before serving anything:
+
+   ```
+   typert-loader: @dennisrongo/dsh-todo invocation
+   "@dennisrongo/dsh-todo#dshTodo/list" parameter codec has no create() factory
+   … 6 typert contributor(s) failed to register
+   [desktop] Harness entry failed during startup; stopping immediately
+   ```
+
+   The fix carries **both** members — `schema` for dsh ≤0.1.5 (whose loader
+   requires a zod instance and whose gateway parses `codec.schema.parse(...)`)
+   and `create: () => schema` for 0.1.7+ — in the one `descriptor()` builder
+   each plugin's `src/remote.ts` shares between its host and client faces.
+   Neither era's validator rejects the other's member, so one build serves both
+   surfaces and stays backward-compatible; the CLI at 0.1.5-rc.3 was still
+   booting on `schema` the whole time. Fixed in **`dsh-git` 0.5.1,
+   `dsh-hooks` 0.2.1, `dsh-memory` 0.1.3, `dsh-mission-control` 0.5.2,
+   `dsh-plan-board` 0.3.2, `dsh-todo` 0.5.3** — until those are published,
+   market installs of the older releases still fail to boot on Desktop 0.10.0.
+   Verified by importing every built manifest through the Desktop bundle's own
+   `validateTypertManifest`, then scratch-booting the bundled harness against a
+   throwaway `DSH_HOME` with the profile plugins junctioned at this repo: all
+   six services answer `ok:true` on 0.1.7-rc.2.
+
+2. **Plugin deployment moved to enforced "generations" — dev links no longer
+   reach the Desktop.** 0.10.0 migrates profile plugins into
+   `profiles/.generations/live/<pkg>+<version>+<hash>/node_modules/<pkg>`
+   snapshots, with the profile's `node_modules/@dennisrongo/<pkg>` symlinked
+   there and `dsh.desktop.generationProjection` in the profile manifest naming
+   the generation each plugin must use. At every app start a repair ENFORCES
+   that projection, and it owns every layer you might try to repoint — each of
+   these was tried and reverted within one app start:
+
+   - `dev-link.ps1` junctions at the profile entry → the repair restores the
+     generation symlink (the junction never survives a restart).
+   - `dsh plugin add link:<repo>` (with the profile's own pnpm 10 via
+     `corepack pnpm@10.34.5`) rewrites the dependency and symlink correctly —
+     but the CLI does not know `generationProjection`, so the app reprojets
+     the manifest back to version pins and restores the old generations.
+   - Junctioning INSIDE a generation snapshot (the profile symlink chains
+     through it) → the repair re-materialises the generation content itself,
+     replacing the junction with a fresh copy of the recorded build.
+
+   What the repair DOES respect is a generation whose own pnpm lockfile
+   records the install — the existing generations are `file:` installs of a
+   staged source copy (their `node_modules/.pnpm/lock.yaml` says so), which
+   pnpm materialises as a copied directory. **`scripts/desktop-generations.mjs`
+   mints generations that way from this repo's builds** — a `file:` install
+   pointing straight at the package, with `generation.json` carrying the local
+   source path — then wires the ids into the projection, `desired.json`, the
+   manifest deps/overrides and the node_modules entries, so every layer the
+   repair checks agrees and there is nothing to revert. Verified end to end:
+   the app boots and all six host services answer `ok:true`. A minted
+   generation is a COPY, so it does not self-deploy — re-run the script (then
+   restart the Desktop) after host-half rebuilds. The `dsh` CLI surface keeps
+   the old dev-link workflow unchanged.
+
+   For other people's machines none of this applies: they install from the
+   market, which only sees **published** versions — during this break the
+   profile held `dsh-plan-board` 0.3.0 while 0.3.1 was already published, so
+   even published fixes wait for the user's update click.
+
+   Also observed: with the CLI at 0.1.5-rc.3 and the Desktop at 0.1.7-rc.2, the
+   anchors point at a dsh **two prereleases older** than the one that runs them
+   (`dev-link.ps1` reports 244 desktop-bundle vs 2 npm-host shared deps). The
+   scratch boot above ran exactly that skew and every service mounted — these
+   plugins are manifest-driven, so the per-copy WeakMap identity concern in
+   `dev-link.ps1`'s header still does not bite. Keep an eye on it anyway: that
+   note predates any real divergence.
+
+   And two tooling fixes rode along: `verify.mjs --port` now authenticates
+   (`--token=<t>` from the launch URL, exchanged for the session cookie — a
+   plain fetch loses the 302's `Set-Cookie`, so the mint reads the redirect
+   response directly), and its `/plugins/<pkg>/client.js` fetch is gone —
+   `dsh-client-modules` serves that route only under a revision (`?rev=…`),
+   so a bare fetch 404s by design and the old check was reporting a defect
+   that never existed.
 
 **2026-09-16 — DSH Desktop 0.9.0 (dsh 0.1.5-rc.2).** Three separate breaks, two
 of them ours:
