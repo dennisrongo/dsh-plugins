@@ -232,14 +232,16 @@ function descriptor(method2, request, result) {
         codec: {
           mode: "strict",
           typeSymbol: `${PACKAGE}/types#${method2}Request`,
-          schema: request
+          schema: request,
+          create: /* @__PURE__ */ __name(() => request, "create")
         }
       }
     ],
     result: {
       mode: "strict",
       typeSymbol: `${PACKAGE}/types#${method2}Result`,
-      schema: result
+      schema: result,
+      create: /* @__PURE__ */ __name(() => result, "create")
     }
   };
 }

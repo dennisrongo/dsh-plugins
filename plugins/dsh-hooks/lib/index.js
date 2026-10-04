@@ -47,17 +47,17 @@ var __privateGet = (obj, member, getter) => (__accessCheck(obj, member, "read fr
 var __privateSet = (obj, member, value, setter) => (__accessCheck(obj, member, "write to private field"), setter ? setter.call(obj, value) : member.set(obj, value), value);
 var __privateMethod = (obj, member, method) => (__accessCheck(obj, member, "access private method"), method);
 
-// plugins/dsh-hooks/src/index.ts
+// src/index.ts
 import { Service } from "@deepseek-ai/cordis";
 import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 import { createUserMessage } from "@deepseek-ai/dsh-llm";
 
-// plugins/dsh-hooks/src/config.ts
+// src/config.ts
 import { readFileSync as readFileSync2, statSync as statSync2 } from "node:fs";
 import { join as join2 } from "node:path";
 import z from "@deepseek-ai/schemastery";
 
-// plugins/dsh-hooks/src/types.ts
+// src/types.ts
 var HOOK_EVENTS = [
   /** `tools/pre-execute` — allow / deny / ask before a tool dispatches. */
   "PreToolUse",
@@ -88,7 +88,7 @@ var MAX_TIMEOUT_SECONDS = 600;
 var MAX_OUTPUT_BYTES = 256 * 1024;
 var RECENT_LIMIT = 200;
 
-// plugins/dsh-hooks/src/hints.ts
+// src/hints.ts
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 var MAX_TURN_PATHS = 6;
@@ -504,7 +504,7 @@ function invokedSkillNames(prompt) {
 }
 __name(invokedSkillNames, "invokedSkillNames");
 
-// plugins/dsh-hooks/src/config.ts
+// src/config.ts
 var DOT_DSH = ".dsh";
 var PROJECT_FILE = "hooks.json";
 var commandSchema = z.object({
@@ -642,7 +642,7 @@ function resolveHooks(event, user, project, userOrigin, projectOrigin) {
 }
 __name(resolveHooks, "resolveHooks");
 
-// plugins/dsh-hooks/src/matcher.ts
+// src/matcher.ts
 var compiled = /* @__PURE__ */ new Map();
 var warned = /* @__PURE__ */ new Set();
 function isWildcard(matcher) {
@@ -686,7 +686,7 @@ function resetMatcherCache() {
 }
 __name(resetMatcherCache, "resetMatcherCache");
 
-// plugins/dsh-hooks/src/runner.ts
+// src/runner.ts
 var GRACE_MS = 2e3;
 function parseHookOutput(stdout) {
   const trimmed = stdout.trim();
@@ -842,7 +842,7 @@ async function runHooks(deps, hooks, payload, cwd, signal) {
 }
 __name(runHooks, "runHooks");
 
-// plugins/dsh-hooks/src/index.ts
+// src/index.ts
 var MAX_STOP_CONTINUATIONS = 5;
 var NAMESPACE = "dsh-hooks";
 var RECOMPUTE_DEBOUNCE_MS = 250;

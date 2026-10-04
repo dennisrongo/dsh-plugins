@@ -14669,14 +14669,16 @@ function descriptor(method, request, result) {
         codec: {
           mode: "strict",
           typeSymbol: `${PACKAGE}/types#${method}Request`,
-          schema: request
+          schema: request,
+          create: () => request
         }
       }
     ],
     result: {
       mode: "strict",
       typeSymbol: `${PACKAGE}/types#${method}Result`,
-      schema: result
+      schema: result,
+      create: () => result
     }
   };
 }

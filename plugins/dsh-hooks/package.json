@@ -1,6 +1,6 @@
 {
   "name": "@dennisrongo/dsh-hooks",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Claude Code-compatible hook lifecycle for DeepSeek Harness (dsh) — run shell commands at PreToolUse, PostToolUse, UserPromptSubmit, SessionStart/End, Stop, SubagentStop and Notification, plus contextual skill hints beside the composer",
   "type": "module",
   "license": "MIT",

@@ -1,10 +1,10 @@
 var __defProp = Object.defineProperty;
 var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
 
-// plugins/dsh-hooks/src/remote.ts
+// src/remote.ts
 import { z } from "zod";
 
-// plugins/dsh-hooks/src/types.ts
+// src/types.ts
 var HOOK_EVENTS = [
   /** `tools/pre-execute` — allow / deny / ask before a tool dispatches. */
   "PreToolUse",
@@ -26,7 +26,7 @@ var HOOK_EVENTS = [
 var HOOK_EVENT_SET = new Set(HOOK_EVENTS);
 var MAX_OUTPUT_BYTES = 256 * 1024;
 
-// plugins/dsh-hooks/src/remote.ts
+// src/remote.ts
 var hookOutputSchema = z.object({
   continue: z.boolean().optional(),
   stopReason: z.string().optional(),
@@ -110,14 +110,16 @@ function descriptor(method, request, result) {
         codec: {
           mode: "strict",
           typeSymbol: `${PACKAGE}/types#${method}Request`,
-          schema: request
+          schema: request,
+          create: /* @__PURE__ */ __name(() => request, "create")
         }
       }
     ],
     result: {
       mode: "strict",
       typeSymbol: `${PACKAGE}/types#${method}Result`,
-      schema: result
+      schema: result,
+      create: /* @__PURE__ */ __name(() => result, "create")
     }
   };
 }
@@ -135,7 +137,7 @@ var HOOKS_REMOTE = {
   ]
 };
 
-// plugins/dsh-hooks/src/typert.host.ts
+// src/typert.host.ts
 var PACKAGE2 = "@dennisrongo/dsh-hooks";
 var TYPERT = {
   package: PACKAGE2,
