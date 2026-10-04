@@ -17,13 +17,21 @@
  *   3. Asserts every non-@deepseek-ai runtime dependency resolves too, which is
  *      what an undeclared import or a pruned node_modules breaks.
  *   4. Imports each entry point, which is the failure a consumer actually hits.
+ *      For a package with a `./typert` host export, also runs BOTH installed
+ *      harnesses' real `validateTypertManifest` over the built manifest and
+ *      asserts every strict codec carries BOTH era's members — `schema` (dsh
+ *      ≤0.1.5 validates a zod v4 instance and parses through it) and a
+ *      `create()` factory (0.1.7+ requires one and parses
+ *      `codec.create().parse(...)`) — the DSH Desktop 0.10.0 break.
  *   5. Reports which profile installs actually track this repo. A profile holding
  *      a frozen copy silently serves stale bytes after every rebuild — no error,
  *      which is why it needs reporting rather than discovering.
  *
  * Live checks (with --port):
  *   6. POSTs each host plugin's endpoint and requires a 200 with ok:true.
- *      A 404 means the ./typert export was not registered.
+ *      A 404 means the ./typert export was not registered. dsh 0.1.5+ gates
+ *      /api behind the launch token, so pass --token=<t> from the server's
+ *      launch URL; it is exchanged for the session cookie the browser uses.
  *
  * Usage:
  *   node scripts/verify.mjs
@@ -47,6 +55,7 @@ const arg = (n) => {
   return hit ? hit.slice(n.length + 3) : undefined
 }
 const port = arg('port')
+const token = arg('token')
 let workspaceId = arg('workspace')
 
 /** Windows paths arrive with either separator and inconsistent case. */
@@ -75,11 +84,71 @@ if (!cli) {
 }
 const hostDeps = norm(cli.hostDeps)
 
+// dsh-typert-loader from each installed surface. Both eras export
+// validateTypertManifest; running the REAL validators (not a reimplementation)
+// is what catches a contract change the moment either surface upgrades — which
+// is exactly when this script gets run. The CLI's loader lives inside its own
+// hostDeps tree; the Desktop's sits beside the bundled dsh package.
+const typertValidators = []
+for (const [label, version, aiDir] of [
+  ['dsh CLI', cli.version, cli.hostDeps],
+  ['DSH Desktop', desktopVersion, desktopRoot ? dirname(desktopRoot) : null],
+]) {
+  if (!aiDir) continue
+  const loaderPath = join(aiDir, 'dsh-typert-loader', 'lib', 'index.js')
+  if (!existsSync(loaderPath)) continue
+  try {
+    const mod = await import(pathToFileURL(loaderPath).href)
+    if (typeof mod.validateTypertManifest === 'function') {
+      typertValidators.push({ label: `${label} ${version ?? '(unversioned)'}`, validate: mod.validateTypertManifest })
+    }
+  } catch { /* an unloadable loader must not take down the static checks */ }
+}
+
 // --- 2-4. per package -------------------------------------------------------
 const packages = readdirSync(pluginRoot, { withFileTypes: true })
   .filter((e) => e.isDirectory())
   .map((e) => e.name)
   .sort()
+
+/**
+ * Dual-era strict-codec check, born of the DSH Desktop 0.10.0 (dsh
+ * 0.1.7-rc.2) break: its typert-loader demands a `create()` factory on every
+ * codec and its gateway parses `codec.create().parse(...)`, while dsh ≤0.1.5
+ * validates `schema` as a zod v4 instance and parses `codec.schema.parse(...)`.
+ * A hand-written manifest must satisfy both installed surfaces at once, so
+ * assert both members on every codec and run each installed harness's own
+ * `validateTypertManifest` over the whole manifest.
+ */
+function checkTypert(pkgName, entry, typert) {
+  for (const { label, validate } of typertValidators) {
+    try { validate(pkgName, typert) }
+    catch (e) { fail(`${entry}: ${label} validator rejects the manifest: ${String(e.message).split('\n')[0]}`) }
+  }
+  if (!typertValidators.length) {
+    console.log('  note  no installed typert-loader found — codec members checked inline only')
+  }
+  const codecs = []
+  for (const inv of typert.invocations ?? []) {
+    for (const p of inv.parameters ?? []) codecs.push([`${inv.id} parameter ${p.wire}`, p.codec])
+    if (inv.result) codecs.push([`${inv.id} result`, inv.result])
+    if (inv.invocation?.kind === 'context' && inv.invocation.codec) {
+      codecs.push([`${inv.id} context`, inv.invocation.codec])
+    }
+  }
+  let bad = 0
+  for (const [label, codec] of codecs) {
+    const oldEra = codec.mode === 'strict'
+      && typeof codec.typeSymbol === 'string' && codec.typeSymbol.length > 0
+      && typeof codec.schema === 'object' && codec.schema !== null
+      && '_zod' in codec.schema && typeof codec.schema.parse === 'function'
+    const newEra = typeof codec.create === 'function'
+      && typeof codec.create().parse === 'function'
+    if (!oldEra) { fail(`${entry}: ${label} lacks a zod v4 schema — dsh ≤0.1.5 will reject it`); bad++ }
+    if (!newEra) { fail(`${entry}: ${label} lacks a create() factory — dsh 0.1.7+ will reject it`); bad++ }
+  }
+  if (!bad) ok(`${entry}: ${codecs.length} codecs carry schema + create() for both eras`)
+}
 
 for (const name of packages) {
   const dir = join(pluginRoot, name)
@@ -149,7 +218,11 @@ for (const name of packages) {
       else ok(`${entry} client bundle well-formed (id ${id}, ${src.length} bytes)`)
       continue
     }
-    try { await import(pathToFileURL(abs).href); ok(`imports ${entry}`) }
+    try {
+      const mod = await import(pathToFileURL(abs).href)
+      ok(`imports ${entry}`)
+      if (mod.TYPERT) checkTypert(manifest.name, entry, mod.TYPERT)
+    }
     catch (e) { fail(`${entry} throws on import: ${e.code ?? ''} ${String(e.message).split('\n')[0]}`) }
   }
 }
@@ -207,16 +280,31 @@ console.log(`  ${live} profile install(s) track this repo, ${frozen} frozen${for
 // a bare { workspaceId } will do. dsh-hooks ignores the field; it is sent
 // anyway so every probe shares one request shape.
 const PROBES = [
-  { pkg: '@dennisrongo/dsh-todo', method: 'dshTodo/list' },
-  { pkg: '@dennisrongo/dsh-git', method: 'dshGit/status' },
-  // Host-only: no browser half to serve, so the client.js fetch is skipped.
-  { pkg: '@dennisrongo/dsh-hooks', method: 'dshHooks/describe', client: false },
-  { pkg: '@dennisrongo/dsh-plan-board', method: 'dshPlans/list' },
-  { pkg: '@dennisrongo/dsh-memory', method: 'dshMemory/inspect' },
+  'dshTodo/list',
+  'dshGit/status',
+  'dshHooks/describe',
+  'dshPlans/list',
+  'dshMemory/inspect',
 ]
 
 if (port) {
   console.log(`\n=== wire probes against 127.0.0.1:${port} ===`)
+  // dsh 0.1.5+ gates /api behind the launch token: a root ?token= request mints
+  // a persistent signed cookie (dsh-client-connection), and the probes ride
+  // that cookie. Older harnesses ignore both, so they need no --token.
+  let cookie = null
+  if (token) {
+    try {
+      // The token URL answers 302 + Set-Cookie; fetch would follow the
+      // redirect WITHOUT persisting that cookie and land on a 401, so read
+      // the cookie off the redirect response itself.
+      const r = await fetch(`http://127.0.0.1:${port}/?token=${token}`, { redirect: 'manual' })
+      const set = r.headers.get('set-cookie')
+      if (set) { cookie = set.split(';')[0]; ok('authenticated against the launch token') }
+      else fail(`--token did not mint a session cookie (index → HTTP ${r.status}); copy the token from the server's launch URL`)
+    } catch (e) { fail(`token mint failed: ${e.message}`) }
+  }
+  const headers = { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }
   if (!workspaceId) {
     // Any registered workspace will do; the probe only needs a real id.
     try {
@@ -228,36 +316,36 @@ if (port) {
   if (!workspaceId) {
     fail('no workspace id — pass --workspace=<id>')
   } else {
-    for (const { pkg, method, client = true } of PROBES) {
+    for (const method of PROBES) {
       const body = {
         type: 'client-request', rpcId: 'verify', method,
         payload: { args: { request: { workspaceId } } },
       }
       try {
         const r = await fetch(`http://127.0.0.1:${port}/api/${method}`, {
-          method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+          method: 'POST', headers, body: JSON.stringify(body),
         })
         const text = await r.text()
-        if (r.status === 404) fail(`${method} → 404: the ./typert export is not registered (restart the profile)`)
+        if (r.status === 401) fail(`${method} → 401: the harness gates /api — re-run with --token=<token from the launch URL>`)
+        else if (r.status === 404) fail(`${method} → 404: the ./typert export is not registered (restart the profile)`)
         else if (r.status !== 200) fail(`${method} → HTTP ${r.status}`)
         else if (!/"ok":\s*true/.test(text)) fail(`${method} → 200 but not ok:true: ${text.slice(0, 120)}`)
         else ok(`${method} → 200 ok:true`)
       } catch (e) { fail(`${method} unreachable: ${e.message}`) }
-      // the browser half is served from disk per request
-      if (!client) continue
-      try {
-        const r = await fetch(`http://127.0.0.1:${port}/plugins/${pkg}/client.js`)
-        const len = (await r.text()).length
-        if (r.status === 200 && len > 0) ok(`${pkg}/client.js → 200 (${len} bytes)`)
-        else fail(`${pkg}/client.js → HTTP ${r.status} (${len} bytes)`)
-      } catch (e) { fail(`${pkg}/client.js unreachable: ${e.message}`) }
     }
+    // The browser bundles are NOT fetched anymore: dsh-client-modules serves
+    // /plugins/<id>/client.js only under a revision (?rev=…, composed from
+    // window.__DSH_BOOT__), so a bare fetch 404s by design on 0.1.5+ — a 404
+    // here never meant the bundle was missing, it meant the URL was bare.
+    console.log('  note  client bundles not fetched: the /plugins route is revisioned by design;')
+    console.log('        the /api probes above are the registration proof')
   }
 } else {
   console.log('\n=== wire probes skipped ===')
   console.log('  pass --port=<port> of a running profile to check the /api surface too:')
   console.log('    dsh --profile web --port 38111 --no-open')
-  console.log('    node scripts/verify.mjs --port=38111')
+  console.log('    node scripts/verify.mjs --port=38111            # 0.1.5- harness')
+  console.log('    node scripts/verify.mjs --port=38111 --token=<t> # 0.1.5+ gates /api')
 }
 
 console.log('')

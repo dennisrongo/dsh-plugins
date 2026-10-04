@@ -70,12 +70,19 @@ export function readVersion(dir) {
 /**
  * DSH Desktop bundles its own harness copy under its app directory. Windows
  * only for now; the desktop's macOS layout has not been verified here.
+ *
+ * 0.10.0 moved the tree from `resources/app/node_modules` to
+ * `resources/app.asar.unpacked/node_modules`; probe both, newest first, so a
+ * Desktop update does not silently make verify.mjs report "not installed".
  * @returns the bundled dsh root, or null.
  */
 export function resolveDesktopDsh() {
   if (process.platform !== 'win32') return null
   const localAppData = process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local')
-  const dir = join(localAppData, 'Programs', 'DSH Desktop', 'resources', 'app',
-    'node_modules', '@deepseek-ai', 'dsh')
-  return existsSync(dir) ? dir : null
+  for (const layout of ['app.asar.unpacked', 'app']) {
+    const dir = join(localAppData, 'Programs', 'DSH Desktop', 'resources', layout,
+      'node_modules', '@deepseek-ai', 'dsh')
+    if (existsSync(dir)) return dir
+  }
+  return null
 }
