@@ -8,7 +8,9 @@ Two supported surfaces, and a change to dependency resolution must be checked on
 `dsh` CLI, and [DSH Desktop](https://dshdesktop.com/) — a community desktop wrapper (Windows
 and macOS) that bundles its own harness copy and keeps its own `DSH_HOME`.
 
-Read `README.md` for what each plugin does and how to install it. Read the package's own
+Read `README.md` for how to install a plugin and `docs/PLUGINS.md` for how each one works.
+`docs/COMPATIBILITY.md` records what each harness upgrade broke; add an entry when one does.
+`docs/INSTALL-FROM-CLONE.md` and `docs/DEVELOPMENT.md` cover working on this repo. Read the package's own
 `AGENTS.md` before changing that package. `TROUBLESHOOTING.md` covers harness-level failures
 that are not this repo's code — corrupt session logs, hidden history, registry edits that
 revert — and they are silent, so recognising them matters more than debugging them.
