@@ -97,13 +97,51 @@ async function discardSession(ctx, sessionId) {
   try {
     await ctx.uiWorkspace?.archiveSession(sessionId);
   } catch {
+  } finally {
+    ctx.sessions.release?.(sessionId);
   }
+}
+var drafts = /* @__PURE__ */ new WeakMap();
+function launchSessions(raw, ui) {
+  if (typeof raw.retain !== "function" && !ui?.openSession) return raw;
+  const held = drafts.get(raw) ?? /* @__PURE__ */ new Map();
+  drafts.set(raw, held);
+  function release(id) {
+    const ref = held.get(id);
+    held.delete(id);
+    ref?.release();
+  }
+  return {
+    async create(options) {
+      const id = await raw.create(options);
+      if (raw.retain) {
+        const ref = raw.retain(id, { source: "controllerOperation" });
+        held.set(id, ref);
+        try {
+          await ref.ready;
+        } catch (error) {
+          release(id);
+          throw error;
+        }
+      }
+      return id;
+    },
+    binding: (id) => raw.binding(id),
+    known: (id) => !!(raw.list?.getSnapshot().byId[id] ?? raw.binding(id)),
+    open(id) {
+      if (ui?.openSession) ui.openSession(id);
+      else raw.open(id);
+      release(id);
+    },
+    release
+  };
 }
 export {
   composePrompt,
   discardSession,
   flattenModels,
   launchSession,
+  launchSessions,
   presetOptions,
   sessionTitleFor
 };

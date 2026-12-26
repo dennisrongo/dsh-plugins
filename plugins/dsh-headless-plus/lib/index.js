@@ -164,17 +164,20 @@ export async function run(ctx, startup, io) {
   const sessions = ctx.get("sessions");
   if (agents === undefined || defaultModel === undefined || sessions === undefined) return;
 
-  const sessionsRoot = process.env.DSH_SESSIONS_ROOT ?? join(homedir(), ".dsh", "sessions");
+  const sessionsRoot = process.env.DSH_SESSIONS_ROOT ?? join(process.env.DSH_HOME || join(homedir(), ".dsh"), "sessions");
   const target = resolveSessionTarget(startup, sessionsRoot, process.cwd());
 
   const selection = startup.model ?? defaultModel.currentSelection();
 
-  const setup = (agentCtx) => {
+  const setup = (agentCtx, agent) => {
+    // On 0.3 the agent owns model selection. Preserve a resumed model
+    // unless the command line explicitly overrides it.
+    if (startup.model && target.resumeSessionId) agent?.model?.select?.(selection);
     installModelSelection(agentCtx, { current: selection, assembled: undefined });
   };
 
   const { agent } = target.resumeSessionId
-    ? await agents.resume({ resumeSessionId: target.resumeSessionId, setup })
+    ? await agents.resume({ resumeSessionId: target.resumeSessionId, ...(startup.model ? { agentOptions: selection } : {}), setup })
     : await agents.create({
         sessionId: SessionId(`session-${randomUUID()}`),
         meta: { cwd: process.cwd() },

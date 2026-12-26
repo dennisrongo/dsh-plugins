@@ -11,13 +11,9 @@
     "types": ["react"],
     "baseUrl": ".",
     "paths": {
-      // Type-only import in src/client.tsx. Resolved through the
-      // node_modules/@deepseek-ai junction that scripts/dev-link.ps1 creates,
-      // which points at the dsh CLI install — so this stays machine-independent
-      // and typechecks against the harness actually installed.
-      "@deepseek-ai/dsh-client-runtime/client": [
-        "./node_modules/@deepseek-ai/dsh-client-runtime/lib/types/client/index.d.ts"
-      ]
+      "@deepseek-ai/dsh-client-ui-renderer/client": ["./node_modules/@deepseek-ai/dsh-client-ui-renderer/lib/types/client/index.d.ts"],
+      "@deepseek-ai/dsh-client-ui-layout/client": ["./node_modules/@deepseek-ai/dsh-client-ui-layout/lib/types/client/index.d.ts"],
+      "@deepseek-ai/cordis": ["./node_modules/@deepseek-ai/cordis/lib/types/index.d.ts"]
     }
   },
   "include": ["src"]

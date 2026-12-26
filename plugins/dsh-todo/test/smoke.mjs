@@ -46,6 +46,32 @@ const host = await import(pathToFileURL(join(root, 'lib/index.js')).href)
 // The launch helpers ship as their own module so this suite can exercise the
 // BUILT pure logic without dragging React or the harness packages in.
 const launch = await import(pathToFileURL(join(root, 'lib/launch.js')).href)
+
+// A newly created 0.3 session is catalogued but has no binding until retained.
+{
+  const calls = []
+  const raw = {
+    async create() { return 'draft' },
+    retain(id, options) {
+      assert.equal(options.source, 'controllerOperation')
+      calls.push('retain ' + id)
+      return { ready: Promise.resolve(), release() { calls.push('release') } }
+    },
+    binding: () => undefined,
+    list: { getSnapshot: () => ({ byId: { existing: {} } }) },
+  }
+  const ui = { openSession(id) { calls.push('open ' + id) }, async archiveSession() { throw Error('offline') } }
+  const sessions = launch.launchSessions(raw, ui)
+  assert.ok(sessions.known('existing'))
+  const id = await sessions.create({})
+  launch.launchSessions(raw, ui).open(id)
+  await launch.discardSession({ sessions, uiWorkspace: ui }, await sessions.create({}))
+  assert.deepEqual(calls, ['retain draft', 'open draft', 'release', 'retain draft', 'release'])
+  raw.retain = () => ({ ready: Promise.reject(Error('closed')), release() { calls.push('failed release') } })
+  await assert.rejects(sessions.create({}), /closed/)
+  assert.equal(calls.at(-1), 'failed release')
+}
+
 assert.equal(typeof host.TodoService, 'function', 'host half must export TodoService')
 // The legacy storage-domain export is kept as a versioned marker; the SQLite
 // path no longer uses a domain unit.

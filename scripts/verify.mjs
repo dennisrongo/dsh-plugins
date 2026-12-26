@@ -277,12 +277,12 @@ console.log(`  ${live} profile install(s) track this repo, ${frozen} frozen${for
 // One workspace-addressed method per host service. The point of a probe is to
 // prove the package's './typert' export registered — without it the service
 // still constructs and only the /api call 404s — so any method reachable with
-// a bare { workspaceId } will do. dsh-hooks ignores the field; it is sent
-// anyway so every probe shares one request shape.
+// a bare { workspaceId } will do. Mission Control stores global state.
 const PROBES = [
   'dshTodo/list',
   'dshGit/status',
   'dshHooks/describe',
+  'dshMissionControl/load',
   'dshPlans/list',
   'dshMemory/inspect',
 ]
@@ -308,7 +308,8 @@ if (port) {
   if (!workspaceId) {
     // Any registered workspace will do; the probe only needs a real id.
     try {
-      const reg = JSON.parse(readFileSync(join(homedir(), '.dsh', 'storages', 'workspace.json'), 'utf8'))
+      const home = process.env.DSH_HOME || join(homedir(), '.dsh')
+      const reg = JSON.parse(readFileSync(join(home, 'storages', 'workspace.json'), 'utf8'))
       workspaceId = Object.keys(reg.tables?.workspaces ?? {})[0]
       if (workspaceId) console.log(`  using workspace ${workspaceId}`)
     } catch { /* fall through */ }
@@ -319,7 +320,7 @@ if (port) {
     for (const method of PROBES) {
       const body = {
         type: 'client-request', rpcId: 'verify', method,
-        payload: { args: { request: { workspaceId } } },
+        payload: { args: { request: method === 'dshMissionControl/load' ? {} : { workspaceId } } },
       }
       try {
         const r = await fetch(`http://127.0.0.1:${port}/api/${method}`, {

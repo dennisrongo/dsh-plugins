@@ -1161,3 +1161,10 @@ function describe(error: unknown): string {
 }
 
 export default GitService
+
+// Producer-defined source preserves plugin attribution in the session log.
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    plugin: { kind: 'plugin'; plugin: string; form?: 'notice'; summary?: string }
+  }
+}

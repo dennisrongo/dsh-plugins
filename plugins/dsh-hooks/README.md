@@ -13,7 +13,7 @@ dsh already had the lifecycle. `tools/pre-execute` is a waterfall returning `all
 | `PreToolUse` | `tools/pre-execute` | **allow / deny / ask** before the tool runs |
 | `PostToolUse` | `tools/post-execute` | **block** with feedback the model reads, or attach context |
 | `UserPromptSubmit` | `agent/pre-step` | **reject** the step, or attach context to the prompt |
-| `SessionStart` | `agent/session-start` | attach context (`source` is `startup`/`resume`/`clear`/`compact`) |
+| `SessionStart` | `agent/created` | attach context (`source` is `startup`/`resume`/`clear`/`compact`) |
 | `SessionEnd` | `agent/disposed` | effect only |
 | `Stop` | `agent/turn-stopping` | **continue** — steer the agent into another step |
 | `SubagentStop` | `subagent/end` | effect only |
@@ -25,7 +25,16 @@ dsh already had the lifecycle. `tools/pre-execute` is a waterfall returning `all
 
 Two layers, and they are **additive**: every matching hook from both documents runs. A checked-out repository cannot silently disable your global guard by declaring an empty list.
 
-**User layer** — the `dsh-hooks` settings namespace, so it lives in `$DSH_HOME/settings.yaml`, is schema-validated, and reloads live when you edit it:
+**User layer** — On DSH 0.3, configure the existing plugin entry in the profile's `cordis.patch.yml`. For example, to turn off skill hints, add this override and restart the profile.
+
+```yaml
+- id: dsh-hooks
+  config:
+    hints:
+      enabled: false
+```
+
+On hosts with the legacy settings service, use the `dsh-hooks` namespace in `$DSH_HOME/settings.yaml`. The same fields go under `config` on 0.3.
 
 ```yaml
 dsh-hooks:
@@ -91,7 +100,7 @@ Both are **reported, never silently dropped** — a hook that believes it did so
 - **Rewriting tool arguments.** `PreToolDecision` is `allow | deny | ask`; the tool registry's own documentation says input rewriting is excluded because arguments are already logged and presented. A hook returning `updatedInput` gets a warning naming the alternative: deny the call.
 - **Blocking session teardown.** `agent/disposed` is emit-mode, so `SessionEnd` runs for effect and cannot object.
 
-One timing caveat: `agent/session-start` is emit-mode too, so cordis does not await the listener and a slow `SessionStart` hook races the first model request. Its `additionalContext` goes in through `agent.inject()`, which a running driver claims at its nearest step boundary — so the context lands a step later rather than being lost.
+The `agent/created` listener dispatches hooks in the background, so a slow `SessionStart` hook can race the first model request. Its `additionalContext` goes in through `agent.inject()`, which a running driver claims at its nearest step boundary — so the context lands a step later rather than being lost.
 
 ## Failure is fail-open by default
 

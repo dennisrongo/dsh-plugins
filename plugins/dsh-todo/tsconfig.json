@@ -16,6 +16,12 @@
     "types": ["react", "node"],
     "baseUrl": ".",
     "paths": {
+      "@deepseek-ai/dsh-client-ui-renderer/client": ["./node_modules/@deepseek-ai/dsh-client-ui-renderer/lib/types/client/index.d.ts"],
+      "@deepseek-ai/dsh-client-ui-layout/client": ["./node_modules/@deepseek-ai/dsh-client-ui-layout/lib/types/client/index.d.ts"],
+      "@deepseek-ai/dsh-api-session-controller/client": ["./node_modules/@deepseek-ai/dsh-api-session-controller/lib/types/client/index.d.ts"],
+      "@deepseek-ai/dsh-api-workspace-controller/client": ["./node_modules/@deepseek-ai/dsh-api-workspace-controller/lib/types/client/index.d.ts"],
+      "@deepseek-ai/dsh-api-remotes/client": ["./node_modules/@deepseek-ai/dsh-api-remotes/lib/types/client/index.d.ts"],
+      "@deepseek-ai/dsh-client-ui-conversation/client": ["./node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/types/client/index.d.ts"],
       // Typecheck against the RUNNING dsh install, which is also what these
       // peer dependencies resolve to at runtime (the profile sets
       // autoInstallPeers: false, so no second copy is installed).
@@ -26,9 +32,6 @@
       // two incompatible `Context` identities.
       "@deepseek-ai/dsh-workspace": [
         "./node_modules/@deepseek-ai/dsh-workspace/lib/types/index.d.ts"
-      ],
-      "@deepseek-ai/dsh-client-runtime/client": [
-        "./node_modules/@deepseek-ai/dsh-client-runtime/lib/types/client/index.d.ts"
       ],
       "@deepseek-ai/cordis": [
         "./node_modules/@deepseek-ai/cordis/lib/types/index.d.ts"

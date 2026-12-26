@@ -41,7 +41,7 @@
     "client": {
       "platform": "web",
       "inject": [
-        "@deepseek-ai/dsh-client-runtime"
+        "@deepseek-ai/dsh-client-ui-renderer"
       ],
       "immediately": true
     }
@@ -68,5 +68,8 @@
     "deepseek-harness",
     "dsh",
     "dsh-plugin"
-  ]
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1"
+  }
 }

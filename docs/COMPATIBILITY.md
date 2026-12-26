@@ -6,7 +6,7 @@
 |---|---|
 | **DSH Desktop** | `0.10.0` |
 | **dsh (harness)** | `0.1.7-rc.2` — the copy DSH Desktop 0.10.0 bundles |
-| **dsh (CLI, global)** | `0.1.5-rc.3` — what `npm i -g @deepseek-ai/dsh` resolves to, and what `anchor.mjs` links against |
+| **dsh (CLI, global)** | `0.3.0-rc.5` on Node 24.24.0 |
 
 **Desktop `0.10.0` requires the codec-fix releases of the six host plugins:**
 `@dennisrongo/dsh-git` ≥ 0.5.1, `dsh-hooks` ≥ 0.2.1, `dsh-memory` ≥ 0.1.3,
@@ -15,11 +15,23 @@ Older releases of those six fail to boot on Desktop 0.10.0 (see the
 2026-10-03 entry); older Desktop and CLI versions are unaffected either way,
 because the fixed codecs carry both era's members.
 
-Older harnesses are not pinned or tested. Because dsh is a `0.1.x` preview, a
+Older harnesses are not pinned or tested. Because dsh is a preview, a
 plugin here is expected to break on upgrade rather than warned about in advance;
 what follows is the running record, newest first.
 
 ## What broke, and when
+
+**2026-12-26 — dsh CLI 0.3.0-rc.5.** The CLI skips bundles whose DSH peer
+ranges exclude the running version. Use this checkout for 0.3. The web plugins
+now load the slot renderer and use Cordis context types. Session navigation
+moved to `uiWorkspace.openSession`, and background views must retain their
+session bindings. Hooks reads plugin configuration on 0.3 and still watches
+the settings namespace on older hosts. Headless Plus provides the startup
+values needed by the sandbox policy.
+
+Run `node scripts/verify.mjs --port=<port> --token=<token>` against a profile
+with a workspace to check all six host services. Set `DSH_HOME` to that
+profile’s home for workspace discovery.
 
 **2026-10-03 — DSH Desktop 0.10.0 (dsh 0.1.7-rc.2).** Two changes, one of them
 ours:

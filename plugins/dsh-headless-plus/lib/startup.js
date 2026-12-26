@@ -91,6 +91,9 @@ export function apply(ctx) {
     if (resumeFlag !== undefined) resume = resumeFlag;
     else if (continueFlag) resume = "latest";
     const model = parseModelOverride(program.opts().model);
+    // The stock 0.3 sandbox policy still consumes this service when we
+    // replace the stock runner. Grant no extra writable directories.
+    ctx.provide("headlessStartup", { task, additionalWritableRoots: [] });
     ctx.provide(HEADLESS_PLUS_STARTUP_SERVICE, {
       task,
       model,

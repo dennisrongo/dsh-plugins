@@ -12,7 +12,10 @@
  * `export const inject`.
  */
 import React from 'react'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { ACCENTS, DEFAULT_ACCENT, DEFAULT_ACCENT_LABEL } from './accents.ts'
 import { CONTRAST_LEVELS, findContrast } from './contrast.ts'
 import { resolvedFamily } from './detect.ts'

@@ -17,11 +17,18 @@ import React from 'react'
 // Supplied by the shell's client module table, exactly as the shipped
 // ui-trajectory / ui-renderer / ui-attachment bundles require it.
 import { createPortal } from 'react-dom'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { TODO_REMOTE } from './remote.ts'
 import {
   composePrompt,
   discardSession,
+  launchSessions,
   flattenModels,
   launchSession,
   presetOptions,
@@ -3845,10 +3852,18 @@ export function TodoView({
    */
   const askLaunch = (item: TodoItem): void => {
     if (!launch) return
-    setLaunching({ item, session: null })
+    const pending = { item, session: null }
+    launchingRef.current = pending
+    setLaunching(pending)
     void launch.sessions.create({ workspaceId: launch.workspaceId }).then(
-      (sessionId) => setLaunching((cur) => (cur?.item.id === item.id ? { item, session: { id: sessionId } } : cur)),
-      () => setLaunching(null),
+      (sessionId) => {
+        // A cancelled or superseded dialog no longer owns the draft.
+        if (launchingRef.current !== pending) return void discardSession(launch, sessionId)
+        const ready = { item, session: { id: sessionId } }
+        launchingRef.current = ready
+        setLaunching(ready)
+      },
+      () => { if (launchingRef.current === pending) setLaunching(null) },
     )
   }
 
@@ -3864,7 +3879,7 @@ export function TodoView({
   const openSessionFor = (item: TodoItem): (() => void) | undefined => {
     const id = item.sessionId
     if (!launch || id === undefined) return undefined
-    if (launch.sessions.binding(id) === undefined) return undefined
+    if (!(launch.sessions.known?.(id) ?? launch.sessions.binding(id))) return undefined
     return () => launch.sessions.open(id)
   }
 
@@ -4330,7 +4345,7 @@ function launchContext(
   }
   return {
     workspaceId,
-    sessions,
+    sessions: launchSessions(sessions as LaunchContext['sessions'], probe('uiWorkspace') as LaunchContext['uiWorkspace']),
     // Hand back a handle that is SAFE TO CALL, not merely one that exists.
     // `directoryFor` re-enters `remote.session` inside the model-selection
     // plugin, under a proxy bound to THIS fiber — which never declared it — so

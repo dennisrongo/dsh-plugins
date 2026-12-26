@@ -13,7 +13,7 @@
   <a href="https://www.npmjs.com/search?q=%40dennisrongo%2Fdsh"><img alt="On npm" src="https://img.shields.io/badge/npm-%40dennisrongo%2Fdsh--*-CB3837?logo=npm&logoColor=white"></a>
   <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2ea043"></a>
   <img alt="Works with DSH Desktop 0.10.0" src="https://img.shields.io/badge/DSH_Desktop-0.10.0-4D6BFE">
-  <img alt="Works with the dsh CLI 0.1.5-rc.3" src="https://img.shields.io/badge/dsh_CLI-0.1.5--rc.3-4D6BFE">
+  <img alt="Works with the dsh CLI 0.3.0-rc.5" src="https://img.shields.io/badge/dsh_CLI-0.3.0--rc.5-4D6BFE">
 </p>
 
 <p align="center">
@@ -151,7 +151,7 @@ Inside a profile, the command is already in that profile's `node_modules/.bin`. 
 | | Tested with |
 | --- | --- |
 | **DSH Desktop** | `0.10.0` (dsh `0.1.7-rc.2`) |
-| **dsh CLI** | `0.1.5-rc.3` |
+| **dsh CLI** | `0.3.0-rc.5` |
 | **Windows** | Yes, with both |
 | **macOS and Linux** | Not tested yet. The plugins are plain Node, so they should run |
 

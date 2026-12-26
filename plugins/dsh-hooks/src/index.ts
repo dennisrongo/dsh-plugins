@@ -327,6 +327,7 @@ export interface HooksRecentResult {
  */
 export class HooksService extends TypertRemoteService {
   static inject = ['tools', 'subprocess']
+  static Config = HooksSettings
 
   /** Latest resolved settings-namespace value. */
   private settings: HooksSettingsValue = EMPTY_SETTINGS
@@ -372,16 +373,26 @@ export class HooksService extends TypertRemoteService {
   /**
    * @param ctx - host context carrying the tool registry and subprocess seam.
    */
-  constructor(ctx: Context) {
+  constructor(ctx: Context, config?: HooksSettingsValue) {
     super(ctx, 'dshHooks')
+    if (config) this.settings = config
   }
 
   /** Register the settings namespace, then wire every lifecycle listener. */
   protected async [Service.init](): Promise<void> {
+    this.applyHintSettings()
     // A fiber rather than an inject entry: settings may mount after this
     // service, and the callback's effects unwind with it if it ever unmounts.
     this.ctx.inject(['settings'], (scoped: Context) => {
-      const scope = scoped.settings.register(settingsNamespace(NAMESPACE), HooksSettings, { applies: 'live' })
+      // DSH 0.3 projects Config directly. Older hosts use a live namespace.
+      const settings = scoped.settings as typeof scoped.settings & {
+        register?(name: SettingsNamespace, schema: typeof HooksSettings, options: { applies: 'live' }): {
+          get(): HooksSettingsValue
+          watch(listener: (next: HooksSettingsValue) => void): () => void
+        }
+      }
+      if (typeof settings.register !== 'function') return
+      const scope = settings.register(settingsNamespace(NAMESPACE), HooksSettings, { applies: 'live' })
       this.settings = scope.get() as HooksSettingsValue
       this.applyHintSettings()
       this.userOrigin = scoped.settings.documentPath
@@ -697,14 +708,14 @@ export class HooksService extends TypertRemoteService {
       },
     )
 
-    this.ctx.on('agent/session-start', (payload: { agent: Agent; source: string }) => {
+    this.ctx.on('agent/created', (payload): undefined => {
       const hookPayload: HookPayload = {
         ...this.basePayload('SessionStart', payload.agent),
         source: payload.source,
       }
       this.captureSessionStart(payload.agent)
 
-      // Emit-mode: cordis does not await this listener, so the hooks race the
+      // Dispatch in the background so a hook does not delay the
       // first step. `inject` is the documented seam for exactly this — a
       // running driver claims queued context at its nearest step boundary — so
       // a slow SessionStart hook lands a step later rather than being lost.
@@ -1184,3 +1195,10 @@ export class HooksService extends TypertRemoteService {
 }
 
 export default HooksService
+
+// Producer-defined source preserves plugin attribution in the session log.
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    plugin: { kind: 'plugin'; plugin: string; form?: 'notice'; summary?: string }
+  }
+}

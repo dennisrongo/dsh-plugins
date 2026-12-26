@@ -61,6 +61,8 @@ export interface LaunchContext {
   sessions: {
     create: (opts: { workspaceId: string }) => Promise<string>
     open: (sessionId: string) => void
+    known?: (sessionId: string) => boolean
+    release?: (sessionId: string) => void
     binding: (sessionId: string) => { session: SessionFace } | undefined
   }
   /**
@@ -86,6 +88,7 @@ export interface LaunchContext {
     }
   }
   uiWorkspace?: {
+    openSession?: (id: string) => void
     archiveSession: (sessionId: string) => Promise<void>
   }
   /**
@@ -478,6 +481,46 @@ export async function discardSession(ctx: LaunchContext, sessionId: string): Pro
   try {
     await ctx.uiWorkspace?.archiveSession(sessionId)
   } catch {
-    // Nothing actionable: the session is blank and the user has moved on.
+    // A failed archive must still release the local session.
+  } finally {
+    ctx.sessions.release?.(sessionId)
+  }
+}
+
+type Sessions = LaunchContext['sessions']
+type Reference = { ready: Promise<unknown>; release(): void }
+const drafts = new WeakMap<Sessions, Map<string, Reference>>()
+
+/** Keep a new draft addressable until navigation or cancellation, even across slot remounts. */
+export function launchSessions(raw: Sessions & {
+  retain?(id: string, options: { source: 'controllerOperation' }): Reference
+  list?: { getSnapshot(): { byId: Record<string, unknown> } }
+}, ui: LaunchContext['uiWorkspace']): Sessions {
+  if (typeof raw.retain !== 'function' && !ui?.openSession) return raw
+  const held = drafts.get(raw) ?? new Map<string, Reference>()
+  drafts.set(raw, held)
+  function release(id: string): void {
+    const ref = held.get(id)
+    held.delete(id)
+    ref?.release()
+  }
+  return {
+    async create(options) {
+      const id = await raw.create(options)
+      if (raw.retain) {
+        const ref = raw.retain(id, { source: 'controllerOperation' })
+        held.set(id, ref)
+        try { await ref.ready } catch (error) { release(id); throw error }
+      }
+      return id
+    },
+    binding: id => raw.binding(id),
+    known: id => !!(raw.list?.getSnapshot().byId[id] ?? raw.binding(id)),
+    open(id) {
+      if (ui?.openSession) ui.openSession(id)
+      else raw.open(id)
+      release(id)
+    },
+    release,
   }
 }

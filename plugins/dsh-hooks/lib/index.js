@@ -872,7 +872,7 @@ var _HooksService = class _HooksService extends (_b = TypertRemoteService) {
   /**
    * @param ctx - host context carrying the tool registry and subprocess seam.
    */
-  constructor(ctx) {
+  constructor(ctx, config) {
     super(ctx, "dshHooks");
     __runInitializers(_init, 5, this);
     /** Latest resolved settings-namespace value. */
@@ -907,11 +907,15 @@ var _HooksService = class _HooksService extends (_b = TypertRemoteService) {
      * bound an LRU-by-first-seen rather than an arbitrary eviction.
      */
     __publicField(this, "hintStates", /* @__PURE__ */ new Map());
+    if (config) this.settings = config;
   }
   /** Register the settings namespace, then wire every lifecycle listener. */
   async [(_a = Service.init, _describe_dec = [Remote], _recent_dec = [Remote], _hints_dec = [Remote], _hintsToken_dec = [Remote], _dismissHint_dec = [Remote], _a)]() {
+    this.applyHintSettings();
     this.ctx.inject(["settings"], (scoped) => {
-      const scope = scoped.settings.register(settingsNamespace(NAMESPACE), HooksSettings, { applies: "live" });
+      const settings = scoped.settings;
+      if (typeof settings.register !== "function") return;
+      const scope = settings.register(settingsNamespace(NAMESPACE), HooksSettings, { applies: "live" });
       this.settings = scope.get();
       this.applyHintSettings();
       this.userOrigin = scoped.settings.documentPath;
@@ -1166,7 +1170,7 @@ var _HooksService = class _HooksService extends (_b = TypertRemoteService) {
         };
       }
     );
-    this.ctx.on("agent/session-start", (payload) => {
+    this.ctx.on("agent/created", (payload) => {
       const hookPayload = {
         ...this.basePayload("SessionStart", payload.agent),
         source: payload.source
@@ -1519,6 +1523,7 @@ __decorateElement(_init, 1, "dismissHint", _dismissHint_dec, _HooksService);
 __decoratorMetadata(_init, _HooksService);
 __name(_HooksService, "HooksService");
 __publicField(_HooksService, "inject", ["tools", "subprocess"]);
+__publicField(_HooksService, "Config", HooksSettings);
 var HooksService = _HooksService;
 var index_default = HooksService;
 export {

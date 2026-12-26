@@ -210,7 +210,7 @@ assert.match(patch, /insert:/, 'patch inserts rather than overrides')
 // --- 11) The client half is declared for the web surface, injected with the
 // runtime it compiles against, and eager: a lazily-loaded overlay never mounts.
 assert.equal(pkg.dsh.client.platform, 'web', 'client half targets the web surface')
-assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-runtime'), 'client injects the runtime')
+assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-renderer'), 'client injects the slot renderer')
 assert.equal(pkg.dsh.client.immediately, true, 'the overlay loads eagerly')
 assert.ok(pkg.peerDependencies['@deepseek-ai/cordis'], 'cordis stays a peer (one copy per install)')
 assert.ok(

@@ -8,7 +8,14 @@
  */
 import React from 'react'
 import { useSyncExternalStore } from 'react'
-import type { ClientContext } from '@deepseek-ai/dsh-client-runtime/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { MC_REMOTE } from './remote.ts'
 
 /**
@@ -39,8 +46,22 @@ declare const require: unknown
  * one place the brand is asserted. Prefer it over scattered inline casts —
  * it keeps every host call site honest about crossing the boundary.
  */
-type BrandedSessionId = Parameters<ClientContext['sessions']['open']>[0]
+type BrandedSessionId = Parameters<ClientContext['sessions']['binding']>[0]
 const asSessionId = (id: string): BrandedSessionId => id as BrandedSessionId
+
+// Navigation moved out of the session controller in DSH 0.3.
+function showSession(ctx: ClientContext, id: BrandedSessionId, child = false): void {
+  const sessions = ctx.sessions
+  const address = child ? sessions.subagentAddress(id) : undefined
+  const ui = ctx.get('uiWorkspace')
+  if (ui?.openSession) return ui.openSession(address ?? id)
+  const legacy = sessions as typeof sessions & {
+    open(id: BrandedSessionId): void
+    openSubagent(target: NonNullable<typeof address>): void
+  }
+  if (address) legacy.openSubagent(address)
+  else legacy.open(id)
+}
 
 /**
  * Host shell primitives, resolved through the module loader's static table.
@@ -3794,7 +3815,7 @@ function RowMenu({
     run('fork', async () => {
       const child = await ctx.sessions.fork({ sessionId: asSessionId(row.id), increaseTitle: true })
       close()
-      ctx.sessions.open(child)
+      showSession(ctx, child)
     })
   }
 
@@ -4209,6 +4230,16 @@ export async function encodePromptImage(file: File): Promise<{ type: 'image'; me
  * per session and no-ops for the staged one.
  */
 function useSessionSnapshot(ctx: ClientContext, id: string | undefined): ConversationSnapshotLike | undefined {
+  // In 0.3 a catalog row alone no longer owns a binding. Retain only
+  // mounted tiles and re-read both observables once the binding is ready.
+  const [generation, setGeneration] = React.useState(0)
+  React.useEffect(() => {
+    if (!id || typeof ctx.sessions.retain !== 'function') return
+    const ref = ctx.sessions.retain(asSessionId(id), { source: 'controllerOperation' })
+    let active = true
+    void ref.ready.then(() => { if (active) setGeneration(n => n + 1) }, () => {})
+    return () => { active = false; ref.release() }
+  }, [ctx, id])
   const obs = React.useMemo(() => {
     if (!id) return undefined
     try {
@@ -4221,7 +4252,7 @@ function useSessionSnapshot(ctx: ClientContext, id: string | undefined): Convers
     } catch {
       return undefined
     }
-  }, [ctx, id])
+  }, [ctx, id, generation])
   const [snap, setSnap] = React.useState<ConversationSnapshotLike | undefined>(() => obs?.getSnapshot())
   React.useEffect(() => {
     setSnap(obs?.getSnapshot())
@@ -4231,7 +4262,7 @@ function useSessionSnapshot(ctx: ClientContext, id: string | undefined): Convers
   // On 0.1.2 the transcript is a SEPARATE observable from the status snapshot,
   // so it needs its own subscription; on 0.1.1 this resolves to undefined and
   // the session snapshot's own `chat` is used unchanged.
-  const chatSrc = React.useMemo(() => chatViewSource(ctx, id), [ctx, id])
+  const chatSrc = React.useMemo(() => chatViewSource(ctx, id), [ctx, id, generation])
   const [chat, setChat] = React.useState<ChatSnapshotLike | undefined>(() => {
     try { return chatSrc?.getSnapshot() } catch { return undefined }
   })
@@ -6137,7 +6168,10 @@ export function MissionControl({ ctx }: { ctx: ClientContext }): React.JSX.Eleme
     let cancelled = false
     for (const id of wanted) {
       requestedCatalogsRef.current.set(id, now)
-      void Promise.resolve(ctx.sessions.refreshSubagents(asSessionId(id))).catch(() => {
+      const sessions = ctx.sessions as typeof ctx.sessions & { refreshSubagents?(id: BrandedSessionId): Promise<void> }
+      void Promise.resolve().then(() => sessions.refreshSubagents
+        ? sessions.refreshSubagents(asSessionId(id))
+        : sessions.refreshProjections(asSessionId(id))).catch(() => {
         // A parent whose catalog cannot be read (gone, unreadable) stays
         // marked as requested: retrying on every list tick would hammer it.
         // The timestamp already recorded above supplies that backoff.
@@ -6220,13 +6254,7 @@ export function MissionControl({ ctx }: { ctx: ClientContext }): React.JSX.Eleme
   }, [])
   const openSession = (id: string) => {
     const session = list.byId[id]
-    if (session?.origin === 'subagent') {
-      const address = ctx.sessions.subagentAddress(asSessionId(id))
-      if (address) ctx.sessions.openSubagent(address)
-      else ctx.sessions.open(asSessionId(id))
-    } else {
-      ctx.sessions.open(asSessionId(id))
-    }
+    showSession(ctx, asSessionId(id), session?.origin === 'subagent')
   }
   const selectSession = (row: FleetRow) => openSession(row.id)
 

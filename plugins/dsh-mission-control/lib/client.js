@@ -14695,6 +14695,15 @@ var MC_REMOTE = {
 var import_jsx_runtime = require("react/jsx-runtime");
 var inject = ["slots", "remote", "sessions", "workspaces", "modelDirectories"];
 var asSessionId = (id) => id;
+function showSession(ctx, id, child = false) {
+  const sessions = ctx.sessions;
+  const address = child ? sessions.subagentAddress(id) : void 0;
+  const ui = ctx.get("uiWorkspace");
+  if (ui?.openSession) return ui.openSession(address ?? id);
+  const legacy = sessions;
+  if (address) legacy.openSubagent(address);
+  else legacy.open(id);
+}
 var MARKDOWN_LABELS = Object.freeze({
   code: Object.freeze({ copyLabel: "Copy", copiedLabel: "Copied" }),
   markdown: "Markdown",
@@ -17367,7 +17376,7 @@ function RowMenu({
     run("fork", async () => {
       const child = await ctx.sessions.fork({ sessionId: asSessionId(row.id), increaseTitle: true });
       close();
-      ctx.sessions.open(child);
+      showSession(ctx, child);
     });
   };
   const archive = () => {
@@ -17610,6 +17619,20 @@ async function encodePromptImage(file2) {
   };
 }
 function useSessionSnapshot(ctx, id) {
+  const [generation, setGeneration] = import_react.default.useState(0);
+  import_react.default.useEffect(() => {
+    if (!id || typeof ctx.sessions.retain !== "function") return;
+    const ref = ctx.sessions.retain(asSessionId(id), { source: "controllerOperation" });
+    let active = true;
+    void ref.ready.then(() => {
+      if (active) setGeneration((n) => n + 1);
+    }, () => {
+    });
+    return () => {
+      active = false;
+      ref.release();
+    };
+  }, [ctx, id]);
   const obs = import_react.default.useMemo(() => {
     if (!id) return void 0;
     try {
@@ -17620,14 +17643,14 @@ function useSessionSnapshot(ctx, id) {
     } catch {
       return void 0;
     }
-  }, [ctx, id]);
+  }, [ctx, id, generation]);
   const [snap, setSnap] = import_react.default.useState(() => obs?.getSnapshot());
   import_react.default.useEffect(() => {
     setSnap(obs?.getSnapshot());
     if (!obs) return;
     return obs.subscribe(() => setSnap(obs.getSnapshot()));
   }, [obs]);
-  const chatSrc = import_react.default.useMemo(() => chatViewSource(ctx, id), [ctx, id]);
+  const chatSrc = import_react.default.useMemo(() => chatViewSource(ctx, id), [ctx, id, generation]);
   const [chat, setChat] = import_react.default.useState(() => {
     try {
       return chatSrc?.getSnapshot();
@@ -18909,7 +18932,8 @@ function MissionControl({ ctx }) {
     let cancelled = false;
     for (const id of wanted) {
       requestedCatalogsRef.current.set(id, now);
-      void Promise.resolve(ctx.sessions.refreshSubagents(asSessionId(id))).catch(() => {
+      const sessions = ctx.sessions;
+      void Promise.resolve().then(() => sessions.refreshSubagents ? sessions.refreshSubagents(asSessionId(id)) : sessions.refreshProjections(asSessionId(id))).catch(() => {
         if (!cancelled) return;
       });
     }
@@ -18955,13 +18979,7 @@ function MissionControl({ ctx }) {
   }, []);
   const openSession = (id) => {
     const session = list.byId[id];
-    if (session?.origin === "subagent") {
-      const address = ctx.sessions.subagentAddress(asSessionId(id));
-      if (address) ctx.sessions.openSubagent(address);
-      else ctx.sessions.open(asSessionId(id));
-    } else {
-      ctx.sessions.open(asSessionId(id));
-    }
+    showSession(ctx, asSessionId(id), session?.origin === "subagent");
   };
   const selectSession = (row) => openSession(row.id);
   const pendingWaits = import_react.default.useMemo(() => {
